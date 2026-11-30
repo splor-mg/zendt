@@ -138,7 +138,7 @@ def test_find_remote_network_error():
 def test_find_remote_not_found():
     response = Mock(status_code=404, ok=False)
     with patch('zendt.rules.sources.requests.get', return_value=response):
-        with pytest.raises(SourceError, match='not accessible'):
+        with pytest.raises(AuthError, match='HTTP 404'):
             find_remote('https://github.com/user/repo')
 
 
