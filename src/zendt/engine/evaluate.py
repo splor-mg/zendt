@@ -7,6 +7,7 @@ from multiprocessing import get_context
 import pandas as pd
 import zen
 
+from zendt.engine.input import post_process_input, pre_process_input
 from zendt.errors import EngineError
 
 DEFAULT_BATCH_SIZE = 20_000
@@ -270,9 +271,16 @@ def evaluate_input(input_data, entries, loaded_rules):
     table, so a later rule does not read columns produced by an earlier one.
     A later rule can still replace those columns in the result: the last
     rule to write a name is the one that remains.
+
+    Datetime columns are ISO-8601 text while the engine runs, then restored
+    to the dtype they arrived with. The text form is the same on Linux and
+    Windows, and the dtype map stays in this process, so spawned workers do
+    not need it.
     """
     n_jobs = resolve_n_jobs(len(input_data))
-    table = input_data.reset_index(drop=True).copy()
+    engine_input = input_data.reset_index(drop=True).copy()
+    datetime_columns = pre_process_input(engine_input)
+    table = engine_input.copy()
     active_source = object()
 
     for entry in entries:
@@ -287,18 +295,19 @@ def evaluate_input(input_data, entries, loaded_rules):
             if active_source != entry.source_id:
                 init_engine(rules_content)
                 active_source = entry.source_id
-            produced = evaluate_batches(input_data, entry.key)
+            produced = evaluate_batches(engine_input, entry.key)
         else:
             produced = evaluate_parallel(
-                input_data, entry.key, n_jobs, rules_content
+                engine_input, entry.key, n_jobs, rules_content
             )
 
-        if len(produced) != len(input_data):
+        if len(produced) != len(engine_input):
             raise EngineError(
                 f"Rule '{entry.ref}' returned {len(produced)} rows "
-                f'for {len(input_data)} input rows.'
+                f'for {len(engine_input)} input rows.'
             )
         table = merge_rule_columns(table, produced.reset_index(drop=True))
 
+    table = post_process_input(table, datetime_columns)
     table.attrs['delimiter'] = input_data.attrs.get('delimiter', ',')
     return table

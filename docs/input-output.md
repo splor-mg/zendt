@@ -35,6 +35,12 @@ Stdin is used when no input path was given. It expects either a JSON or a CSV st
 cat customers.csv | zendt apply student_discount -s ./rules > customers-out.csv
 ```
 
+## Pre-evaluation Input Transformations
+
+Before the rules run, zendt rewrites column types the Zen Engine cannot read. Every rewrite is undone after evaluation, so the written table keeps those columns in the form they arrived with. A column a rule repeats is still overwritten; only the temporary type change is reversed. Columns the rule creates stay as the engine returned them.
+
+Datetime columns are sent to the engine as ISO-8601 text, and a missing cell is sent as null. Zen rejects `Timestamp`, `NaT`, and Python `datetime`. The text is the same on Linux and Windows. Every resolution and timezone is included, so a column that arrives as `datetime64[us]` (typical of Excel) or `datetime64[ns]`, with or without a timezone, is converted either way. After the rules, zendt parses that column back to the dtype it had on input.
+
 ## Output
 
 `--output` / `-o` is a path. On `flow`, the flag replaces the flow's `output`.

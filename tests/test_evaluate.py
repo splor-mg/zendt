@@ -301,6 +301,70 @@ def test_row_result_and_failure_detail():
         evaluate.row_result({'success': False, 'error': 'nope'}, 'flag', 3)
 
 
+def test_datetime_columns_come_back_after_the_rules():
+    when = pd.Series(
+        [pd.Timestamp('2024-01-15 10:30:00'), pd.NaT],
+        dtype='datetime64[us]',
+    )
+    aware = pd.Series([
+        pd.Timestamp('2024-01-15 10:30:00', tz='UTC'),
+        pd.NaT,
+    ])
+    frame = pd.DataFrame({'amount': [1, 2], 'when': when, 'aware': aware})
+    original = frame.copy()
+    result = evaluate.evaluate_input(
+        frame,
+        [entry('flag')],
+        {'rules': {'flag': score_graph('scored')}},
+    )
+
+    assert result['scored'].tolist() == [2, 3]
+    assert result['when'].equals(original['when'])
+    assert result['aware'].equals(original['aware'])
+    assert frame['when'].equals(original['when'])
+    assert pd.api.types.is_datetime64_any_dtype(frame['when'])
+
+
+def test_echoed_datetime_columns_come_back_as_datetime():
+    when = pd.Series(
+        [pd.Timestamp('2024-01-15 10:30:00.123456'), pd.NaT],
+        dtype='datetime64[us]',
+    )
+    frame = pd.DataFrame({'amount': [4, 5], 'when': when})
+    result = evaluate.evaluate_input(
+        frame,
+        [entry('flag')],
+        {'rules': {'flag': identity_graph()}},
+    )
+
+    assert list(result.columns) == ['amount', 'when']
+    assert result['amount'].tolist() == [4, 5]
+    assert result['when'].equals(frame['when'])
+
+
+def test_parallel_evaluation_restores_datetime_columns(monkeypatch):
+    monkeypatch.setattr(evaluate, 'resolve_n_jobs', lambda n_rows: 2)
+    when = pd.Series(
+        [
+            pd.Timestamp('2024-01-01'),
+            pd.NaT,
+            pd.Timestamp('2024-03-01'),
+            pd.Timestamp('2024-04-01'),
+        ],
+        dtype='datetime64[us]',
+    )
+    frame = pd.DataFrame({'amount': [1, 2, 3, 4], 'when': when})
+    result = evaluate.evaluate_input(
+        frame,
+        [entry('flag')],
+        {'rules': {'flag': score_graph('scored')}},
+    )
+
+    assert result['scored'].tolist() == [2, 3, 4, 5]
+    assert result['when'].equals(frame['when'])
+    evaluate.close_pool()
+
+
 def test_returned_row_count_must_match(monkeypatch):
     frame = pd.DataFrame({'amount': [1, 2]})
 

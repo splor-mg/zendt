@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 from zendt.engine.helpers import detect_delimiter, type_of_file
-from zendt.errors import InputError
+from zendt.errors import EngineError, InputError
 from zendt.utils.paths import resolve_path
 
 _SAMPLE = 8192
@@ -45,7 +45,9 @@ def read_table(path: str) -> pd.DataFrame:
                 text_sample(location, compressed=True),
                 compressed=True,
             )
-        return remember(pd.read_excel(location, dtype_backend='numpy_nullable'), ',')
+        return remember(
+            pd.read_excel(location, dtype_backend='numpy_nullable'), ','
+        )
     except InputError:
         raise
     except (
@@ -114,3 +116,45 @@ def frame_from_json(data: object) -> pd.DataFrame:
             'JSON input must be an object or an array of objects.'
         )
     return frame.convert_dtypes(dtype_backend='numpy_nullable')
+
+
+def pre_process_input(frame: pd.DataFrame) -> dict[str, object]:
+    """Turn datetime columns into ISO-8601 text for the zen engine.
+
+    Zen rejects ``Timestamp``, ``NaT``, and ``datetime``. Missing values
+    become ``None``. The text is ISO-8601, which does not depend on the
+    operating system. The returned map is the original dtype of each
+    converted column; pass it to ``post_process_input`` after the rules
+    run. Detection uses every datetime resolution and timezone, so a
+    column read as ``datetime64[us]`` on one machine and ``datetime64[ns]``
+    on another is still converted.
+    """
+    original: dict[str, object] = {}
+    for column in frame.columns:
+        series = frame[column]
+        if not pd.api.types.is_datetime64_any_dtype(series):
+            continue
+        original[column] = series.dtype
+        texts = [
+            None if pd.isna(value) else value.isoformat()
+            for value in series.tolist()
+        ]
+        frame[column] = pd.Series(texts, index=series.index, dtype=object)
+    return original
+
+
+def post_process_input(
+    frame: pd.DataFrame, datetime_columns: dict[str, object]
+) -> pd.DataFrame:
+    """Restore columns that ``pre_process_input`` turned into text."""
+    for column, dtype in datetime_columns.items():
+        if column not in frame.columns:
+            continue
+        try:
+            restored = pd.to_datetime(frame[column], format='ISO8601')
+            frame[column] = restored.astype(dtype)
+        except (TypeError, ValueError) as exc:
+            raise EngineError(
+                f"Column '{column}' could not be restored to datetime: {exc}"
+            ) from exc
+    return frame
