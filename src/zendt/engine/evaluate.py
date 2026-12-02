@@ -138,12 +138,15 @@ def row_result(result, key, row_number):
         )
     data = result['data']
     row = data.get('result') if isinstance(data, dict) else None
-    if not isinstance(row, dict):
-        raise EngineError(
-            f"Rule '{key}' returned a non-object result on input "
-            f'row {row_number}.'
-        )
-    return row
+    if isinstance(row, dict):
+        return row
+    if isinstance(row, list) and all(isinstance(item, dict) for item in row):
+        names = list(dict.fromkeys(name for item in row for name in item))
+        return {name: [item.get(name) for item in row] for name in names}
+    raise EngineError(
+        f"Rule '{key}' returned a non-object result on input "
+        f'row {row_number}.'
+    )
 
 
 def merge_rule_columns(table, produced):
