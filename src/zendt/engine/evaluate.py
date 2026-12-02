@@ -283,6 +283,7 @@ def evaluate_input(input_data, entries, loaded_rules):
     table = engine_input.copy()
     active_source = object()
 
+    final_table = pd.DataFrame(index=engine_input.index)
     for entry in entries:
         try:
             rules_content = loaded_rules[entry.source_id]
@@ -306,8 +307,20 @@ def evaluate_input(input_data, entries, loaded_rules):
                 f"Rule '{entry.ref}' returned {len(produced)} rows "
                 f'for {len(engine_input)} input rows.'
             )
-        table = merge_rule_columns(table, produced.reset_index(drop=True))
+        final_table = merge_rule_columns(final_table, produced.reset_index(drop=True))
 
-    table = post_process_input(table, datetime_columns)
-    table.attrs['delimiter'] = input_data.attrs.get('delimiter', ',')
-    return table
+    
+    original = [
+        column
+        for column in engine_input.columns
+        if column in final_table.columns
+    ]
+    created = [
+        column
+        for column in final_table.columns
+        if column not in engine_input.columns
+    ]
+    final_table = final_table.loc[:, original + created]
+    final_table = post_process_input(final_table, datetime_columns)
+    final_table.attrs['delimiter'] = input_data.attrs.get('delimiter', ',')
+    return final_table
