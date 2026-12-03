@@ -1,3 +1,19 @@
+## 0.5.0 (2026-12-03)
+
+### Feat
+
+- updates zendt result reading to fit different rule configurations
+- changes result behavior to allow hit policy collect to work
+- change behavior regarding passthrough parameter: accepts passthrough false
+
+### Fix
+
+- treat datetime columns - makes zen engine break
+
+### Refactor
+
+- delete comment in pyproject
+
 ## 0.4.0 (2026-11-13)
 
 ### Feat
