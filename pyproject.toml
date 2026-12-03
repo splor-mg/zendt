@@ -49,6 +49,17 @@ line-length = 79
 [tool.ruff.lint]
 preview = true
 select = ['I', 'F', 'E', 'W', 'PL', 'PT']
+ignore = [
+    'PLC1901', # == '' is an explicit comparison; the rule has a high false-positive rate
+]
+
+[tool.ruff.lint.per-file-ignores]
+'src/zendt/cli.py' = ['PLR0913', 'PLR0917']
+'src/zendt/engine/evaluate.py' = ['PLW0603']
+'src/zendt/models.py' = ['PLC0415']
+'src/zendt/rules/sources.py' = ['PLR0911']
+'src/zendt/rules/configs.py' = ['PLW0717']
+'tests/**' = ['PLC0415', 'PLR2004']
 
 [tool.ruff.format]
 preview = true
