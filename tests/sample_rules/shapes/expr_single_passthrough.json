@@ -1,0 +1,44 @@
+{
+  "nodes": [
+    {
+      "id": "input",
+      "name": "Request",
+      "type": "inputNode"
+    },
+    {
+      "id": "expr",
+      "name": "double",
+      "type": "expressionNode",
+      "content": {
+        "expressions": [
+          {
+            "id": "e1",
+            "key": "doubled",
+            "value": "amount * 2"
+          }
+        ],
+        "passThrough": true,
+        "executionMode": "single",
+        "inputField": null,
+        "outputPath": null
+      }
+    },
+    {
+      "id": "output",
+      "name": "Response",
+      "type": "outputNode"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceId": "input",
+      "targetId": "expr"
+    },
+    {
+      "id": "e2",
+      "sourceId": "expr",
+      "targetId": "output"
+    }
+  ]
+}

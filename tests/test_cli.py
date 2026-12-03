@@ -23,6 +23,10 @@ def score_graph(column: str = 'scored') -> dict:
                     'expressions': [
                         {'id': 'e', 'key': column, 'value': 'amount + 1'}
                     ],
+                    'passThrough': True,
+                    'executionMode': 'single',
+                    'inputField': None,
+                    'outputPath': None,
                 },
             },
             {'id': 'output', 'name': 'Response', 'type': 'outputNode'},

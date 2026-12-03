@@ -21,7 +21,11 @@
             "key": "is_high_credit",
             "value": "credit_score >= 700"
           }
-        ]
+        ],
+        "passThrough": true,
+        "executionMode": "single",
+        "inputField": null,
+        "outputPath": null
       }
     },
     {

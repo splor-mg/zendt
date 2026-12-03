@@ -6,11 +6,15 @@ from zendt.errors import EngineError
 from zendt.models import RuleEntry
 
 
-def score_graph(column: str, expression: str = 'amount + 1') -> dict:
-    return fields_graph({column: expression})
+def score_graph(
+    column: str,
+    expression: str = 'amount + 1',
+    passthrough: bool = False,
+) -> dict:
+    return fields_graph({column: expression}, passthrough)
 
 
-def fields_graph(fields: dict[str, str]) -> dict:
+def fields_graph(fields: dict[str, str], passthrough: bool = False) -> dict:
     return {
         'nodes': [
             {'id': 'input', 'name': 'Request', 'type': 'inputNode'},
@@ -23,6 +27,10 @@ def fields_graph(fields: dict[str, str]) -> dict:
                         {'id': f'e{i}', 'key': key, 'value': value}
                         for i, (key, value) in enumerate(fields.items())
                     ],
+                    'passThrough': passthrough,
+                    'executionMode': 'single',
+                    'inputField': None,
+                    'outputPath': None,
                 },
             },
             {'id': 'output', 'name': 'Response', 'type': 'outputNode'},
@@ -70,7 +78,7 @@ def test_evaluate_input_appends_new_columns_and_keeps_the_delimiter():
         {'rules': {'flag': score_graph('scored')}},
     )
 
-    assert list(result.columns) == ['amount', 'scored']
+    assert list(result.columns) == ['scored']
     assert result['scored'].tolist() == [2, 3]
     assert result.attrs['delimiter'] == ';'
 
@@ -97,10 +105,13 @@ def test_a_rule_overwrites_columns_already_on_the_input():
         [entry('flag')],
         {
             'rules': {
-                'flag': fields_graph({
-                    'amount': 'amount + 1',
-                    'scored': 'amount + 10',
-                })
+                'flag': fields_graph(
+                    {
+                        'amount': 'amount + 1',
+                        'scored': 'amount + 10',
+                    },
+                    passthrough=True,
+                )
             }
         },
     )
@@ -122,7 +133,7 @@ def test_a_later_rule_overwrites_columns_from_an_earlier_rule():
             }
         },
     )
-    assert list(result.columns) == ['amount', 'P', 'Q', 'M']
+    assert list(result.columns) == ['P', 'Q', 'M']
     assert result['P'].tolist() == [5]
     assert result['Q'].tolist() == [3]
     assert result['M'].tolist() == [4]
@@ -166,7 +177,7 @@ def test_empty_input_stays_empty():
         [entry('flag')],
         {'rules': {'flag': score_graph('scored')}},
     )
-    assert list(result.columns) == ['amount']
+    assert list(result.columns) == []
     assert len(result) == 0
 
 
@@ -246,10 +257,13 @@ def test_parallel_evaluation_overwrites_repeated_columns(monkeypatch):
         [entry('flag')],
         {
             'rules': {
-                'flag': fields_graph({
-                    'amount': 'amount + 1',
-                    'scored': 'amount + 10',
-                })
+                'flag': fields_graph(
+                    {
+                        'amount': 'amount + 1',
+                        'scored': 'amount + 10',
+                    },
+                    passthrough=True,
+                )
             }
         },
     )
@@ -293,9 +307,45 @@ def test_row_result_and_failure_detail():
     )
     assert evaluate.failure_detail({'error': 'plain'}) == 'plain'
     assert evaluate.failure_detail(None) == 'evaluation failed'
+    assert (
+        evaluate.row_result(
+            {'success': True, 'data': {'result': None}}, 'flag', 1
+        )
+        == {}
+    )
+    assert (
+        evaluate.row_result(
+            {'success': True, 'data': {'result': []}}, 'flag', 1
+        )
+        == {}
+    )
+    assert evaluate.row_result(
+        {'success': True, 'data': {'result': [{'band': 'high'}, None]}},
+        'flag',
+        1,
+    ) == {'band': ['high', None]}
+    assert evaluate.row_result(
+        {
+            'success': True,
+            'data': {
+                'result': [
+                    [{'band': 'high', 'code': 'A'}],
+                    [],
+                ]
+            },
+        },
+        'shapes/table_loop_collect',
+        1,
+    ) == {'band': [['high'], []], 'code': [['A'], []]}
     with pytest.raises(EngineError, match='non-object'):
         evaluate.row_result(
-            {'success': True, 'data': {'result': [1]}}, 'flag', 3
+            {'success': True, 'data': {'result': [1, None]}},
+            'shapes/flag',
+            2,
+        )
+    with pytest.raises(EngineError, match='non-object'):
+        evaluate.row_result(
+            {'success': True, 'data': {'result': 4}}, 'shapes/flag', 2
         )
     with pytest.raises(EngineError, match='row 3'):
         evaluate.row_result({'success': False, 'error': 'nope'}, 'flag', 3)
@@ -315,7 +365,7 @@ def test_datetime_columns_come_back_after_the_rules():
     result = evaluate.evaluate_input(
         frame,
         [entry('flag')],
-        {'rules': {'flag': score_graph('scored')}},
+        {'rules': {'flag': score_graph('scored', passthrough=True)}},
     )
 
     assert result['scored'].tolist() == [2, 3]
@@ -357,7 +407,7 @@ def test_parallel_evaluation_restores_datetime_columns(monkeypatch):
     result = evaluate.evaluate_input(
         frame,
         [entry('flag')],
-        {'rules': {'flag': score_graph('scored')}},
+        {'rules': {'flag': score_graph('scored', passthrough=True)}},
     )
 
     assert result['scored'].tolist() == [2, 3, 4, 5]

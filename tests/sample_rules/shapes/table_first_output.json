@@ -1,0 +1,64 @@
+{
+  "nodes": [
+    {
+      "id": "input",
+      "name": "Request",
+      "type": "inputNode"
+    },
+    {
+      "id": "table",
+      "name": "band",
+      "type": "decisionTableNode",
+      "content": {
+        "hitPolicy": "first",
+        "passThrough": true,
+        "executionMode": "single",
+        "inputField": null,
+        "outputPath": "picked",
+        "inputs": [
+          {
+            "id": "i1",
+            "name": "Amount",
+            "field": "amount"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "o1",
+            "name": "Band",
+            "field": "band"
+          }
+        ],
+        "rules": [
+          {
+            "_id": "r1",
+            "i1": ">= 10",
+            "o1": "\"high\""
+          },
+          {
+            "_id": "r2",
+            "i1": "< 10",
+            "o1": "\"low\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "output",
+      "name": "Response",
+      "type": "outputNode"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceId": "input",
+      "targetId": "table"
+    },
+    {
+      "id": "e2",
+      "sourceId": "table",
+      "targetId": "output"
+    }
+  ]
+}

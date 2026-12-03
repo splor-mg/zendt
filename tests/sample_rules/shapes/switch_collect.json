@@ -1,0 +1,133 @@
+{
+  "nodes": [
+    {
+      "id": "input",
+      "name": "Request",
+      "type": "inputNode"
+    },
+    {
+      "id": "switch",
+      "name": "route",
+      "type": "switchNode",
+      "content": {
+        "hitPolicy": "collect",
+        "statements": [
+          {
+            "id": "s1",
+            "condition": "amount >= 10",
+            "isDefault": false
+          },
+          {
+            "id": "s2",
+            "condition": "amount >= 0",
+            "isDefault": false
+          },
+          {
+            "id": "s3",
+            "condition": "",
+            "isDefault": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "high",
+      "name": "high",
+      "type": "expressionNode",
+      "content": {
+        "expressions": [
+          {
+            "id": "e",
+            "key": "from_high",
+            "value": "1"
+          }
+        ],
+        "passThrough": true,
+        "executionMode": "single",
+        "inputField": null,
+        "outputPath": null
+      }
+    },
+    {
+      "id": "low",
+      "name": "low",
+      "type": "expressionNode",
+      "content": {
+        "expressions": [
+          {
+            "id": "e",
+            "key": "from_low",
+            "value": "2"
+          }
+        ],
+        "passThrough": true,
+        "executionMode": "single",
+        "inputField": null,
+        "outputPath": null
+      }
+    },
+    {
+      "id": "other",
+      "name": "other",
+      "type": "expressionNode",
+      "content": {
+        "expressions": [
+          {
+            "id": "e",
+            "key": "from_other",
+            "value": "3"
+          }
+        ],
+        "passThrough": false,
+        "executionMode": "single",
+        "inputField": null,
+        "outputPath": null
+      }
+    },
+    {
+      "id": "output",
+      "name": "Response",
+      "type": "outputNode"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "sourceId": "input",
+      "targetId": "switch"
+    },
+    {
+      "id": "e1",
+      "sourceId": "switch",
+      "targetId": "high",
+      "sourceHandle": "s1"
+    },
+    {
+      "id": "e2",
+      "sourceId": "switch",
+      "targetId": "low",
+      "sourceHandle": "s2"
+    },
+    {
+      "id": "e3",
+      "sourceId": "switch",
+      "targetId": "other",
+      "sourceHandle": "s3"
+    },
+    {
+      "id": "e4",
+      "sourceId": "high",
+      "targetId": "output"
+    },
+    {
+      "id": "e5",
+      "sourceId": "low",
+      "targetId": "output"
+    },
+    {
+      "id": "e6",
+      "sourceId": "other",
+      "targetId": "output"
+    }
+  ]
+}
