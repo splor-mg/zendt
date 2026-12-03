@@ -50,7 +50,7 @@ line-length = 79
 preview = true
 select = ['I', 'F', 'E', 'W', 'PL', 'PT']
 ignore = [
-    'PLC1901', # == '' is an explicit comparison; the rule has a high false-positive rate
+    'PLC1901',
 ]
 
 [tool.ruff.lint.per-file-ignores]
