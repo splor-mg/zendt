@@ -2,15 +2,15 @@
 
 !!! note
 
-    The current zendt version supports only rules that generate an object result. Graphs that return a scalar or a list fail.
+    A rule result becomes columns only from the fields the engine returns. One rule can return several fields, and each field is a column. An object is one column per field. A list of objects, including a null in that list, becomes one column per field and the cell holds the list of values. A list of those lists, from a loop that collects matches, keeps one list per element: `[[{"band": "high"}], []]` becomes the column `band` with cell `[["high"], []]`. Null and `[]` add no columns for that row. A scalar, or a list that is not made of objects, fails.
 
-`apply` and `flow` run each named rule on the original rows. The result starts as the input table. Each rule appends columns that are new and overwrites columns it repeats. New columns from each rule sit to the right of the columns already in the table, in the order the rules were named.
+`apply` and `flow` run each named rule on the original rows. The result starts empty. Each rule appends columns that are new and overwrites columns it repeats. Columns from the input that a rule returns stay in their original order, ahead of the columns the rules created.
 
 ## What each rule sees
 
 Rule 2 does not see columns created by rule 1. Both rules receive the input table. That is deliberate: the output of one rule is not the input schema of the next. If a later rule needs a column from an earlier rule, that calculation has to live inside one graph, usually through a decision node that calls the other graph. See [Rules](rules.md).
 
-The Zen Engine returns one result object per input row. zendt reads `result` from that object and writes those fields onto the table.
+The Zen Engine returns one result per input row. zendt reads `result` and writes those fields onto the table. A column that no rule returns is absent.
 
 - A field whose name is already on the table is overwritten in place. The column keeps its position. This includes columns from the original input and columns an earlier rule in this command already wrote.
 - A field whose name is new is appended on the right, in the order the rule returned it.
@@ -21,7 +21,7 @@ A graph that echoes its input, including a decision node with `passThrough` that
 
 ## Failure of one row
 
-Evaluation is row-oriented. If a row's result is unsuccessful, or has no `data.result` object, the command stops. The message names the rule, the input row number starting at 1, and the engine's error type and source when those fields exist:
+Evaluation is row-oriented. If a row's result is unsuccessful, the command stops. The message names the rule, the input row number starting at 1, and the engine's error type and source when those fields exist:
 
 ```text
 Rule 'x' failed on input row 2: NodeError: Failed to evaluate expression: "missing + 1"

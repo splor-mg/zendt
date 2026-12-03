@@ -1,0 +1,45 @@
+.md-typeset .trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1em 0 1.5em;
+}
+
+.md-typeset .trio > div {
+  min-width: 0;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.3rem;
+  padding: 0.15rem 0.55rem 0.45rem;
+}
+
+.md-typeset .trio .md-typeset__scrollwrap {
+  max-width: 100%;
+  margin: 0.35em 0 0.15em;
+  overflow-x: auto;
+}
+
+.md-typeset .trio .md-typeset__table {
+  display: block;
+  width: max-content;
+  padding: 0;
+  margin: 0;
+}
+
+.md-typeset .trio table:not([class]) {
+  display: table;
+  width: max-content;
+  margin: 0;
+  overflow: visible;
+  font-size: 0.6rem;
+}
+
+.md-typeset .trio table:not([class]) :is(th, td) {
+  min-width: 0;
+  padding: 0.28em 0.4em;
+}
+
+@media screen and (max-width: 60em) {
+  .md-typeset .trio {
+    grid-template-columns: 1fr;
+  }
+}

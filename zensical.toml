@@ -15,4 +15,6 @@ nav = [
   { "Other Usage: Python Import" = "python-import.md" }
 ]
 
+extra_css = ["stylesheets/extra.css"]
+
 

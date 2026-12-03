@@ -75,3 +75,590 @@ A decision node calls another graph. zendt collects those calls from nodes whose
 ```
 
 The called graph is loaded from the same source as the caller. Calls are followed until every reached graph has been read. Each graph is read once, including when two parents call it or when two graphs call each other. The loader compiles every loaded graph for that source and gives the engine a loader that returns them by key. The decision node then runs inside the Zen Engine. zendt does not implement the decision node itself.
+
+
+## Special parameters: passthrough, hit policy, execution mode, output path and input field
+
+A decision table or an expression node can set `passThrough`, `hitPolicy` (decision tables and switches), `executionMode`, `inputField` and `outputPath` [(see more in the official documentation)](https://docs.gorules.io/learn/authoring/decision-graphs). When zendt calls Zen Engine for rule evaluation, the engine reads each of those configurations and applies the rules accordingly, returning the `result` object. Each parameter set can generate the `result` in different data formats, and zendt transforms them into columns. See [Evaluation](evaluation.md) for how several rules share one table.
+
+Depending on the shape of `result`, zendt maps the output into columns: a single object creates one column per field, while a list of objects (which may include `null` entries) or a nested list from a `collect` loop creates one column per field with the grouped values stored inside each cell. Returning `null` or `[]` adds no columns for that row, whereas returning a bare scalar or a list of non-objects halts execution. Any input columns returned by the engine keep their original order, appearing ahead of the newly created rule columns.
+
+The examples below use one small table, the rule that runs on it, and the table zendt writes. Each rule is a decision table unless the example says otherwise. `high` and `low` are the strings the output column is set to.
+
+### Passthrough
+
+`passThrough` decides whether the engine copies the input next to the fields the node creates. On a decision table and on an expression node the flag is the node's own. On a switch, each branch has its own flag. When the field is absent from the graph, the engine does not copy the input.
+
+With passthrough off, the result has only the fields the matched row writes.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| year | amount |
+| --- | --- |
+| 2026 | 12 |
+| 2026 | 4 |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` off. `hitPolicy` `first`. `executionMode` `single`.
+
+| amount | band |
+| --- | --- |
+| >= 10 | high |
+| < 10 | low |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| band |
+| --- |
+| high |
+| low |
+
+</div>
+
+</div>
+
+With passthrough on, `year` and `amount` come back in their original order, and `band` is appended.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| year | amount |
+| --- | --- |
+| 2026 | 12 |
+| 2026 | 4 |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` on. `hitPolicy` `first`. `executionMode` `single`.
+
+| amount | band |
+| --- | --- |
+| >= 10 | high |
+| < 10 | low |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| year | amount | band |
+| --- | --- | --- |
+| 2026 | 12 | high |
+| 2026 | 4 | low |
+
+</div>
+
+</div>
+
+A row that matches nothing still keeps the input columns when passthrough is on. The new column is empty on that row. `amount` null matches neither `>= 10` nor `< 10`, so `band` is null and `amount` stays.
+
+### Hit policy
+
+`hitPolicy` is set on a decision table and on a switch. zendt does not choose the policy. `first` comes back as one object, so each output field is a column of single values. `collect` comes back as a list of objects, so each output field is a column of lists. A list entry that is null stays in that position.
+
+`first` keeps the first matching row. Here `12` matches both `>= 10` and `>= 0`, and the first row wins.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| year | amount |
+| --- | --- |
+| 2026 | 12 |
+| 2026 | 4 |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` off. `hitPolicy` `first`. `executionMode` `single`.
+
+| amount | band |
+| --- | --- |
+| >= 10 | high |
+| >= 0 | low |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| band |
+| --- |
+| high |
+| low |
+
+</div>
+
+</div>
+
+`collect` keeps every matching row. The same `12` produces both values, in rule order. `collect` without an output path does not copy the input, even when `passThrough` is on. The output below is only `band`.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| year | amount |
+| --- | --- |
+| 2026 | 12 |
+| 2026 | 4 |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` on. `hitPolicy` `collect`. `executionMode` `single`.
+
+| amount | band |
+| --- | --- |
+| >= 10 | high |
+| >= 0 | low |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| band |
+| --- |
+| [high, low] |
+| [low] |
+
+</div>
+
+</div>
+
+A switch uses `hitPolicy` the same way, and the branch that runs is an expression node with its own passthrough. In this graph the `>= 10` branch writes `from_high = 1` and passes the input through, the `>= 0` branch writes `from_low = 2` and passes the input through, and the default branch writes `from_other = 3` without the input.
+
+`first` runs only the first true branch. `12` takes the high branch, `4` takes the low branch, and null takes the default. A branch that did not run leaves its column empty. `amount` is empty on the null row because the default branch does not pass the input through.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| amount |
+| --- |
+| 12 |
+| 4 |
+| null |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`hitPolicy` `first`.
+
+| When | Branch |
+| --- | --- |
+| amount >= 10 | from_high = 1, pass through |
+| amount >= 0 | from_low = 2, pass through |
+| otherwise | from_other = 3 |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| amount | from_high | from_low | from_other |
+| --- | --- | --- | --- |
+| 12 | 1 | null | null |
+| 4 | null | 2 | null |
+| null | null | null | 3 |
+
+</div>
+
+</div>
+
+`collect` runs every true branch, including the default, and merges their fields into the same row.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| amount |
+| --- |
+| 12 |
+| 4 |
+| null |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`hitPolicy` `collect`. Same branches as above.
+
+| When | Branch |
+| --- | --- |
+| amount >= 10 | from_high = 1, pass through |
+| amount >= 0 | from_low = 2, pass through |
+| otherwise | from_other = 3 |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| amount | from_other | from_low | from_high |
+| --- | --- | --- | --- |
+| 12 | 3 | 2 | 1 |
+| 4 | 3 | 2 | null |
+| null | 3 | null | null |
+
+</div>
+
+</div>
+
+The column order is the order the engine returned the fields, after the input columns are moved to the front. `amount` leads because it was on the input. The other names follow the merged object.
+
+### Execution mode
+
+`executionMode` `single` runs the node once, on the whole row. That is the mode of the examples above. `loop` runs the node once per element of an array. The array is the `inputField` below. Each element replaces the row as the context, so the fields the rule reads have to be inside the element. The parent row's other columns are not visible to the node.
+
+The result of a loop is one row of the output table, not one row per element. zendt does not explode the array. With `first`, each element returns one object, and each output field becomes a list in the cell.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| items |
+| --- |
+| [{"amount": 12}, {"amount": 4}] |
+| [{"amount": 3}] |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` off. `hitPolicy` `first`. `executionMode` `loop`. `inputField` `items`.
+
+| amount | band |
+| --- | --- |
+| >= 10 | high |
+| < 10 | low |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| band |
+| --- |
+| [high, low] |
+| [low] |
+
+</div>
+
+</div>
+
+Passthrough in a loop copies fields from the element, not from the parent row. `amount` in the output is a list of the amounts inside `items`.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| items |
+| --- |
+| [{"amount": 12}, {"amount": 4}] |
+| [{"amount": 3}] |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` on. `hitPolicy` `first`. `executionMode` `loop`. `inputField` `items`.
+
+| amount | band |
+| --- | --- |
+| >= 10 | high |
+| < 10 | low |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| amount | band |
+| --- | --- |
+| [12, 4] | [high, low] |
+| [3] | [low] |
+
+</div>
+
+</div>
+
+An element that matches nothing is null in that position: `[{"amount": 12}, {"amount": null}]` becomes `[high, null]`. An empty array, `[]`, adds no fields, so the cell is null when another row created the column.
+
+`collect` inside a loop returns a list of matches for every element. A rule with two output fields still produces two columns. The cell is a list of lists: one inner list per element.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| items |
+| --- |
+| [{"amount": 12}, {"amount": 4}] |
+| [{"amount": 3}] |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` off. `hitPolicy` `collect`. `executionMode` `loop`. `inputField` `items`.
+
+| amount | band | code |
+| --- | --- | --- |
+| >= 10 | high | A |
+| < 10 | low | B |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| band | code |
+| --- | --- |
+| [["high"], ["low"]] | [["A"], ["B"]] |
+| [["low"]] | [["B"]] |
+
+</div>
+
+</div>
+
+A loop over numbers has no object to name a column. With passthrough off, `[700, 25]` comes back as `[null, null]` and that row adds no column. With passthrough on, the engine returns the numbers themselves and zendt stops:
+
+```text
+Rule 'band' returned a non-object result on input row 1.
+```
+
+### Output path
+
+`outputPath` makes the engine wrap the node output under that name. `result` is then an object, so zendt does not open the fields inside the wrapper. The path name is one column, and the cell holds the object or the list. A rule that would have created `band` and `code` creates `picked` instead.
+
+Without an output path, the two fields are two columns. Passthrough puts `year` and `amount` first.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| year | amount |
+| --- | --- |
+| 2026 | 12 |
+| 2026 | 4 |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` on. `hitPolicy` `first`. `executionMode` `single`. No `outputPath`.
+
+| amount | band | code |
+| --- | --- | --- |
+| >= 10 | high | A |
+| < 10 | low | B |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| year | amount | band | code |
+| --- | --- | --- | --- |
+| 2026 | 12 | high | A |
+| 2026 | 4 | low | B |
+
+</div>
+
+</div>
+
+With `outputPath` set to `picked`, both fields stay inside that column.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| year | amount |
+| --- | --- |
+| 2026 | 12 |
+| 2026 | 4 |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` on. `hitPolicy` `first`. `executionMode` `single`. `outputPath` `picked`.
+
+| amount | band | code |
+| --- | --- | --- |
+| >= 10 | high | A |
+| < 10 | low | B |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| year | amount | picked |
+| --- | --- | --- |
+| 2026 | 12 | {"band": "high", "code": "A"} |
+| 2026 | 4 | {"band": "low", "code": "B"} |
+
+</div>
+
+</div>
+
+`collect` with an output path is the case that does copy the input. The list of matches is the value of `picked`, and `year` and `amount` stay beside it: `12` becomes `picked` `[{"band": "high"}, {"band": "low"}]`. A loop with an output path works the same way. The list of per-element results sits in the one column named by the path.
+
+When nothing matches, the engine omits the path. The cell is null if another row created the column.
+
+### Input field
+
+`inputField` is the name of the array `loop` walks. It has no effect on `single`. The node evaluates each element of that array and does not see the rest of the row. The two examples below share one input. Only the field name changes.
+
+`inputField` `items` walks the `items` array.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| keep | items |
+| --- | --- |
+| [{"amount": 1}] | [{"amount": 12}, {"amount": 4}] |
+| [{"amount": 12}] | [{"amount": 3}] |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` off. `hitPolicy` `first`. `executionMode` `loop`. `inputField` `items`.
+
+| amount | band |
+| --- | --- |
+| >= 10 | high |
+| < 10 | low |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| band |
+| --- |
+| [high, low] |
+| [low] |
+
+</div>
+
+</div>
+
+`inputField` `keep` walks the other array. `items` is ignored.
+
+<div class="trio" markdown>
+
+<div markdown>
+
+**Input**
+
+| keep | items |
+| --- | --- |
+| [{"amount": 1}] | [{"amount": 12}, {"amount": 4}] |
+| [{"amount": 12}] | [{"amount": 3}] |
+
+</div>
+
+<div markdown>
+
+**Rule**
+
+`passThrough` off. `hitPolicy` `first`. `executionMode` `loop`. `inputField` `keep`.
+
+| amount | band |
+| --- | --- |
+| >= 10 | high |
+| < 10 | low |
+
+</div>
+
+<div markdown>
+
+**Output**
+
+| band |
+| --- |
+| [low] |
+| [high] |
+
+</div>
+
+</div>
+ 
