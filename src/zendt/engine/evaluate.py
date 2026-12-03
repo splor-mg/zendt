@@ -126,6 +126,42 @@ def failure_detail(result):
     return 'evaluation failed'
 
 
+def field_names(items):
+    return list(
+        dict.fromkeys(
+            name for item in items if isinstance(item, dict) for name in item
+        )
+    )
+
+
+def columns_from_matches(matches):
+    return {
+        name: [
+            item.get(name) if isinstance(item, dict) else None
+            for item in matches
+        ]
+        for name in field_names(matches)
+    }
+
+
+def columns_from_groups(groups):
+    names = field_names(
+        item for group in groups if isinstance(group, list) for item in group
+    )
+    return {
+        name: [
+            [
+                item.get(name) if isinstance(item, dict) else None
+                for item in group
+            ]
+            if isinstance(group, list)
+            else None
+            for group in groups
+        ]
+        for name in names
+    }
+
+
 def row_result(result, key, row_number):
     if (
         not isinstance(result, dict)
@@ -140,12 +176,23 @@ def row_result(result, key, row_number):
     row = data.get('result') if isinstance(data, dict) else None
     if isinstance(row, dict):
         return row
-    if isinstance(row, list) and all(isinstance(item, dict) for item in row):
-        names = list(dict.fromkeys(name for item in row for name in item))
-        return {name: [item.get(name) for item in row] for name in names}
+    if row is None:
+        return {}
+    if isinstance(row, list) and all(
+        isinstance(item, (dict, type(None))) for item in row
+    ):
+        return columns_from_matches(row)
+    if isinstance(row, list) and all(
+        item is None
+        or (
+            isinstance(item, list)
+            and all(isinstance(inner, (dict, type(None))) for inner in item)
+        )
+        for item in row
+    ):
+        return columns_from_groups(row)
     raise EngineError(
-        f"Rule '{key}' returned a non-object result on input "
-        f'row {row_number}.'
+        f"Rule '{key}' returned a non-object result on input row {row_number}."
     )
 
 
@@ -161,9 +208,7 @@ def merge_rule_columns(table, produced):
     if len(produced.columns) == 0:
         return table
     fresh = [
-        column
-        for column in produced.columns
-        if column not in table.columns
+        column for column in produced.columns if column not in table.columns
     ]
     for column in produced.columns:
         if column not in table.columns:
@@ -283,7 +328,6 @@ def evaluate_input(input_data, entries, loaded_rules):
     n_jobs = resolve_n_jobs(len(input_data))
     engine_input = input_data.reset_index(drop=True).copy()
     datetime_columns = pre_process_input(engine_input)
-    table = engine_input.copy()
     active_source = object()
 
     final_table = pd.DataFrame(index=engine_input.index)
@@ -310,9 +354,10 @@ def evaluate_input(input_data, entries, loaded_rules):
                 f"Rule '{entry.ref}' returned {len(produced)} rows "
                 f'for {len(engine_input)} input rows.'
             )
-        final_table = merge_rule_columns(final_table, produced.reset_index(drop=True))
+        final_table = merge_rule_columns(
+            final_table, produced.reset_index(drop=True)
+        )
 
-    
     original = [
         column
         for column in engine_input.columns
