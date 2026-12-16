@@ -1,3 +1,9 @@
+## 0.5.1 (2026-12-16)
+
+### Fix
+
+- lower the minimum Python version to 3.12
+
 ## 0.5.0 (2026-12-03)
 
 ### Feat
