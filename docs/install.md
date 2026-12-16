@@ -10,7 +10,7 @@ pip install zendt
 
 ??? note
 
-    Zendt requires Python 3.13 or newer.
+    Zendt requires Python 3.12 or newer.
 
 The package installs a `zendt` command. These two forms call the same application:
 

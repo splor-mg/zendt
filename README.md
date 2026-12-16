@@ -11,7 +11,7 @@ zendt apply student_discount -s ./rules -i customers.csv -o customers-out.csv
 
 The command keeps every input column, appends columns each rule creates, and overwrites a column when a rule returns that name. Each rule sees the original rows, not columns produced by an earlier rule in the same command. When two rules write the same name, the later values remain.
 
-Python 3.13 or newer is required.
+Python 3.12 or newer is required.
 
 ## Commands
 
