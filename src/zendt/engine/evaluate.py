@@ -7,7 +7,11 @@ from multiprocessing import get_context
 import pandas as pd
 import zen
 
-from zendt.engine.input import post_process_input, pre_process_input
+from zendt.engine.input import (
+    post_process_input,
+    pre_process_input,
+    records_for_engine,
+)
 from zendt.errors import EngineError
 
 DEFAULT_BATCH_SIZE = 20_000
@@ -236,7 +240,7 @@ def evaluate_batches(df, key, batch_size=DEFAULT_BATCH_SIZE):
     for start in range(0, n, batch_size):
         end = min(start + batch_size, n)
         batch = df.iloc[start:end]
-        rows = batch.to_dict(orient='records')
+        rows = records_for_engine(batch)
         requests = [{'key': key, 'context': row} for row in rows]
         try:
             results = _WORKER_ENGINE.evaluate_batch(requests)
@@ -323,7 +327,9 @@ def evaluate_input(input_data, entries, loaded_rules):
     Datetime columns are ISO-8601 text while the engine runs, then restored
     to the dtype they arrived with. The text form is the same on Linux and
     Windows, and the dtype map stays in this process, so spawned workers do
-    not need it.
+    not need it. Each row also converts any remaining ``datetime``,
+    ``date``, ``Timestamp``, or ``NaT`` cell, including values inside an
+    object column that mixes dates with other types.
     """
     n_jobs = resolve_n_jobs(len(input_data))
     engine_input = input_data.reset_index(drop=True).copy()

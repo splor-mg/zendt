@@ -1,3 +1,5 @@
+from datetime import date, datetime
+
 import pandas as pd
 import pytest
 
@@ -412,6 +414,59 @@ def test_parallel_evaluation_restores_datetime_columns(monkeypatch):
 
     assert result['scored'].tolist() == [2, 3, 4, 5]
     assert result['when'].equals(frame['when'])
+    evaluate.close_pool()
+
+
+def test_mixed_object_dates_are_sent_as_iso_text():
+    frame = pd.DataFrame({
+        'amount': [1, 2, 3, 4],
+        'data_registro_decreto': [
+            0,
+            datetime(2026, 1, 28),
+            date(2026, 2, 1),
+            pd.NaT,
+        ],
+    })
+    result = evaluate.evaluate_input(
+        frame,
+        [entry('flag')],
+        {'rules': {'flag': identity_graph()}},
+    )
+
+    values = result['data_registro_decreto'].tolist()
+    assert result['amount'].tolist() == [1, 2, 3, 4]
+    assert values[:3] == [
+        0,
+        '2026-01-28T00:00:00',
+        '2026-02-01T00:00:00',
+    ]
+    assert pd.isna(values[3])
+
+
+def test_parallel_evaluation_accepts_mixed_object_dates(monkeypatch):
+    monkeypatch.setattr(evaluate, 'resolve_n_jobs', lambda n_rows: 2)
+    frame = pd.DataFrame({
+        'amount': [1, 2, 3, 4],
+        'data_registro_decreto': [
+            0,
+            datetime(2026, 1, 28),
+            0,
+            datetime(2026, 2, 1),
+        ],
+    })
+    result = evaluate.evaluate_input(
+        frame,
+        [entry('flag')],
+        {'rules': {'flag': score_graph('scored', passthrough=True)}},
+    )
+
+    assert result['scored'].tolist() == [2, 3, 4, 5]
+    assert result['data_registro_decreto'].tolist() == [
+        0,
+        '2026-01-28T00:00:00',
+        0,
+        '2026-02-01T00:00:00',
+    ]
     evaluate.close_pool()
 
 

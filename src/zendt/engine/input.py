@@ -12,6 +12,7 @@ import gzip
 import io
 import json
 import sys
+from datetime import date, datetime, time
 from pathlib import Path
 
 import pandas as pd
@@ -141,6 +142,32 @@ def pre_process_input(frame: pd.DataFrame) -> dict[str, object]:
         ]
         frame[column] = pd.Series(texts, index=series.index, dtype=object)
     return original
+
+
+def json_ready_value(value: object) -> object:
+    """Turn a cell into a value the Zen Engine can serialize as JSON.
+
+    ``datetime``, ``Timestamp``, and ``date`` become ISO-8601 text. A
+    ``date`` is written at midnight, ``2026-01-28T00:00:00``. ``NaT``
+    becomes ``None``. Numbers, text, booleans, lists, and dictionaries
+    stay as they are. The check is per value, so a mixed object column
+    can keep ``0`` as a number next to a converted date.
+    """
+    if value is pd.NaT:
+        return None
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
+        return datetime.combine(value, time.min).isoformat()
+    return value
+
+
+def records_for_engine(frame: pd.DataFrame) -> list[dict[str, object]]:
+    """Build one engine context per row, with JSON-safe date values."""
+    return [
+        {column: json_ready_value(value) for column, value in row.items()}
+        for row in frame.to_dict(orient='records')
+    ]
 
 
 def post_process_input(

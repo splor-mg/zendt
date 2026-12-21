@@ -1,14 +1,17 @@
 import gzip
 import io
 import json
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from zendt.engine.input import (
+    json_ready_value,
     post_process_input,
     pre_process_input,
+    records_for_engine,
     resolve_input,
 )
 from zendt.errors import EngineError, InputError
@@ -206,6 +209,49 @@ def test_datetime_conversion_keeps_each_frame_separate():
     assert list(second_types) == ['other']
     post_process_input(first, first_types)
     assert pd.api.types.is_datetime64_any_dtype(first['when'])
+
+
+def test_json_ready_value_converts_only_dates_and_nat():
+    stamp = pd.Timestamp('2026-01-28 00:00:00')
+    aware = pd.Timestamp('2026-01-28 10:30:00', tz='UTC')
+
+    assert json_ready_value(datetime(2026, 1, 28)) == '2026-01-28T00:00:00'
+    assert json_ready_value(date(2026, 1, 28)) == '2026-01-28T00:00:00'
+    assert json_ready_value(stamp) == '2026-01-28T00:00:00'
+    assert json_ready_value(aware) == '2026-01-28T10:30:00+00:00'
+    assert json_ready_value(pd.NaT) is None
+    assert json_ready_value(0) == 0
+    assert json_ready_value('2026-01-28') == '2026-01-28'
+    assert json_ready_value(True) is True
+    assert json_ready_value(['keep']) == ['keep']
+    assert json_ready_value({'keep': 1}) == {'keep': 1}
+    assert json_ready_value(None) is None
+
+
+def test_records_for_engine_converts_mixed_object_dates():
+    frame = pd.DataFrame({
+        'data_registro_decreto': [
+            0,
+            datetime(2026, 1, 28),
+            date(2026, 2, 1),
+            pd.Timestamp('2026-03-01'),
+            pd.NaT,
+        ],
+        'amount': [1, 2, 3, 4, 5],
+    })
+
+    rows = records_for_engine(frame)
+
+    assert [row['data_registro_decreto'] for row in rows] == [
+        0,
+        '2026-01-28T00:00:00',
+        '2026-02-01T00:00:00',
+        '2026-03-01T00:00:00',
+        None,
+    ]
+    assert [row['amount'] for row in rows] == [1, 2, 3, 4, 5]
+    assert frame['data_registro_decreto'].tolist()[0] == 0
+    assert isinstance(frame['data_registro_decreto'].tolist()[1], datetime)
 
 
 def test_a_rewritten_datetime_column_reports_a_restore_failure():
