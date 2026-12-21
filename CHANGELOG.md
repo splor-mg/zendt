@@ -1,3 +1,9 @@
+## 0.5.2 (2026-12-21)
+
+### Fix
+
+- conversion of object columns with unsupported types
+
 ## 0.5.1 (2026-12-16)
 
 ### Fix
