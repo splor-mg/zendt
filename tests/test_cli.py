@@ -5,13 +5,14 @@ import pandas as pd
 from typer.testing import CliRunner
 
 from zendt import apply as apply_rules
+from zendt import flow as run_flow
 from zendt.cli import app
 from zendt.engine import evaluate
 
 runner = CliRunner()
 
 
-def score_graph(column: str = 'scored') -> dict:
+def score_graph(column: str = 'scored', passthrough: bool = True) -> dict:
     return {
         'nodes': [
             {'id': 'input', 'name': 'Request', 'type': 'inputNode'},
@@ -23,7 +24,7 @@ def score_graph(column: str = 'scored') -> dict:
                     'expressions': [
                         {'id': 'e', 'key': column, 'value': 'amount + 1'}
                     ],
-                    'passThrough': True,
+                    'passThrough': passthrough,
                     'executionMode': 'single',
                     'inputField': None,
                     'outputPath': None,
@@ -38,10 +39,15 @@ def score_graph(column: str = 'scored') -> dict:
     }
 
 
-def write_rule(directory: Path, name: str, column: str = 'scored') -> None:
+def write_rule(
+    directory: Path,
+    name: str,
+    column: str = 'scored',
+    passthrough: bool = True,
+) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / f'{name}.json').write_text(
-        json.dumps(score_graph(column)), encoding='utf-8'
+        json.dumps(score_graph(column, passthrough)), encoding='utf-8'
     )
 
 
@@ -225,6 +231,126 @@ def test_apply_from_python_accepts_a_dataframe(tmp_path: Path, monkeypatch):
     )
 
     assert result['scored'].tolist() == [11]
+    evaluate.close_pool()
+
+
+def test_apply_keeps_input_columns_when_passthrough_is_off(
+    tmp_path: Path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    write_rule(tmp_path, 'flag', passthrough=False)
+    (tmp_path / 'in.csv').write_text(
+        'amount,year\n10,2026\n', encoding='utf-8'
+    )
+
+    kept = runner.invoke(
+        app,
+        [
+            'apply',
+            'flag',
+            '-s',
+            str(tmp_path),
+            '-i',
+            'in.csv',
+            '-o',
+            'kept.csv',
+        ],
+    )
+    dropped = runner.invoke(
+        app,
+        [
+            'apply',
+            'flag',
+            '-s',
+            str(tmp_path),
+            '-i',
+            'in.csv',
+            '-o',
+            'dropped.csv',
+            '--no-keep',
+        ],
+    )
+
+    assert kept.exit_code == 0, combined(kept)
+    assert dropped.exit_code == 0, combined(dropped)
+    assert (tmp_path / 'kept.csv').read_text(
+        encoding='utf-8'
+    ) == 'amount,year,scored\n10,2026,11\n'
+    assert (tmp_path / 'dropped.csv').read_text(
+        encoding='utf-8'
+    ) == 'scored\n11\n'
+    evaluate.close_pool()
+
+
+def test_apply_from_python_honors_keep(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    write_rule(tmp_path, 'flag', passthrough=False)
+    frame = pd.DataFrame({'amount': [10], 'year': [2026]})
+
+    kept = apply_rules(['flag'], source=str(tmp_path), input=frame)
+    dropped = apply_rules(
+        ['flag'], source=str(tmp_path), input=frame, keep=False
+    )
+
+    assert list(kept.columns) == ['amount', 'year', 'scored']
+    assert list(dropped.columns) == ['scored']
+    evaluate.close_pool()
+
+
+def test_flow_honors_no_keep(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rules = tmp_path / 'rules'
+    write_rule(rules, 'flag', passthrough=False)
+    (tmp_path / 'in.csv').write_text('amount,year\n3,2026\n', encoding='utf-8')
+    (tmp_path / 'zendt.json').write_text(
+        json.dumps({
+            'sources': [{'id': 'rules', 'source': 'rules'}],
+            'flows': [
+                {
+                    'id': 'score',
+                    'rules': ['flag'],
+                    'input': 'in.csv',
+                    'output': 'out.csv',
+                }
+            ],
+        }),
+        encoding='utf-8',
+    )
+
+    kept = runner.invoke(app, ['flow', 'score'])
+    dropped = runner.invoke(
+        app, ['flow', 'score', '-o', 'dropped.csv', '--no-keep']
+    )
+
+    assert kept.exit_code == 0, combined(kept)
+    assert dropped.exit_code == 0, combined(dropped)
+    assert list(pd.read_csv(tmp_path / 'out.csv').columns) == [
+        'amount',
+        'year',
+        'scored',
+    ]
+    assert list(pd.read_csv(tmp_path / 'dropped.csv').columns) == ['scored']
+    evaluate.close_pool()
+
+
+def test_flow_from_python_honors_keep(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rules = tmp_path / 'rules'
+    write_rule(rules, 'flag', passthrough=False)
+    (tmp_path / 'zendt.json').write_text(
+        json.dumps({
+            'sources': [{'id': 'rules', 'source': 'rules'}],
+            'flows': [{'id': 'score', 'rules': ['flag']}],
+        }),
+        encoding='utf-8',
+    )
+    frame = pd.DataFrame({'amount': [3], 'year': [2026]})
+
+    kept = run_flow('score', input=frame)
+    dropped = run_flow('score', input=frame, keep=False)
+
+    assert list(kept.columns) == ['amount', 'year', 'scored']
+    assert list(dropped.columns) == ['scored']
     evaluate.close_pool()
 
 
