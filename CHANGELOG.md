@@ -1,3 +1,9 @@
+## 0.6.0 (2026-12-23)
+
+### Feat
+
+- parameter keep for keeping input columns even when passthrough is false in a graph
+
 ## 0.5.2 (2026-12-21)
 
 ### Fix
