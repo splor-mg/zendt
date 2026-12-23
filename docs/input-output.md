@@ -41,7 +41,7 @@ Before the rules run, zendt rewrites values the Zen Engine cannot read. Datetime
 
 Datetime columns are sent to the engine as ISO-8601 text, and a missing cell is sent as null. Zen rejects `Timestamp`, `NaT`, and Python `datetime`. The text is the same on Linux and Windows. Every resolution and timezone is included, so a column that arrives as `datetime64[us]` (typical of Excel) or `datetime64[ns]`, with or without a timezone, is converted either way. After the rules, zendt parses that column back to the dtype it had on input.
 
-A column can also arrive as pandas `object`, with a different Python type in each cell: for example `0` in some rows and `datetime` in others. Pandas leaves that mix as `object`. When zendt builds each row for the engine, it converts the values JSON cannot carry: `datetime`, `date`, `Timestamp`, and `NaT`. A date becomes `2026-01-28T00:00:00`. `0` stays a number. Text, booleans, lists, and dictionaries stay as they are. After the rules, that mixed column keeps the values the engine returned.
+A column can also arrive as pandas `object`, with a different Python type in each cell: for example `0` in some rows and `datetime` in others. Pandas leaves that mix as `object`. When zendt builds each row for the engine, it converts the values JSON cannot carry: `datetime`, `date`, `Timestamp`, and `NaT`. A date becomes `2026-01-28T00:00:00`. `0` stays a number. Text, booleans, lists, and dictionaries stay as they are. After the rules, a mixed column the engine returned keeps those returned values. With `keep` on, a mixed column the engine did not return stays as it arrived.
 
 ## Output
 

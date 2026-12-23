@@ -30,12 +30,18 @@ def entry(name: str, key: str | None = None) -> RuleEntry:
     return RuleEntry(name, 'rules', f'/tmp/{name}.json', key or name)
 
 
-def apply_rule(frame: pd.DataFrame, name: str, key: str | None = None):
+def apply_rule(
+    frame: pd.DataFrame,
+    name: str,
+    key: str | None = None,
+    keep: bool = True,
+):
     chosen = key or name
     return evaluate.evaluate_input(
         frame,
         [entry(name, chosen)],
         {'rules': {chosen: graph(name)}},
+        keep=keep,
     )
 
 
@@ -56,10 +62,17 @@ def test_expression_single_on_flat_rows_and_a_wider_table():
         'expr_single_passthrough',
     )
 
-    assert list(plain.columns) == ['doubled']
+    assert list(plain.columns) == ['amount', 'doubled']
+    assert plain['amount'].tolist() == [3, 4]
     assert plain['doubled'].tolist() == [6, 8]
     assert list(echoed.columns) == ['year', 'amount', 'doubled']
     assert echoed['doubled'].tolist() == [6, 8]
+
+    dropped = apply_rule(
+        pd.DataFrame({'amount': [3, 4]}), 'expr_single', keep=False
+    )
+    assert list(dropped.columns) == ['doubled']
+    assert dropped['doubled'].tolist() == [6, 8]
 
 
 def test_expression_output_path_nests_the_value():
@@ -68,7 +81,7 @@ def test_expression_output_path_nests_the_value():
         pd.DataFrame({'amount': [3]}), 'expr_output_passthrough'
     )
 
-    assert list(plain.columns) == ['calc']
+    assert list(plain.columns) == ['amount', 'calc']
     assert plain['calc'].tolist() == [{'doubled': 6}]
     assert list(echoed.columns) == ['amount', 'calc']
     assert echoed['calc'].tolist() == [{'doubled': 6}]
@@ -84,9 +97,9 @@ def test_expression_loop_over_objects_and_an_empty_array():
     echoed = apply_rule(frame, 'expr_loop_passthrough')
     nested = apply_rule(frame, 'expr_loop_output')
 
-    assert list(plain.columns) == ['doubled']
+    assert list(plain.columns) == ['label', 'items', 'doubled']
     assert column_values(plain, 'doubled') == [[4, 12], None]
-    assert list(echoed.columns) == ['amount', 'doubled']
+    assert list(echoed.columns) == ['label', 'items', 'amount', 'doubled']
     assert column_values(echoed, 'amount') == [[2, 6], None]
     assert column_values(echoed, 'doubled') == [[4, 12], None]
     assert list(nested.columns) == ['label', 'items', 'rows']
@@ -108,7 +121,8 @@ def test_table_first_matches_and_leaves_null_rows_empty():
     plain = apply_rule(frame, 'table_first')
     echoed = apply_rule(frame, 'table_first_passthrough')
 
-    assert list(plain.columns) == ['band']
+    assert list(plain.columns) == ['amount', 'band']
+    assert column_values(plain, 'amount') == [12, 4, None]
     assert column_values(plain, 'band') == ['high', 'low', None]
     assert list(echoed.columns) == ['amount', 'band']
     assert column_values(echoed, 'amount') == [12, 4, None]
@@ -130,11 +144,16 @@ def test_table_collect_returns_lists_and_an_empty_list_for_null():
     echoed = apply_rule(frame, 'table_collect_passthrough')
     nested = apply_rule(pd.DataFrame({'amount': [4]}), 'table_collect_output')
 
+    assert list(plain.columns) == ['amount', 'band']
     assert column_values(plain, 'band') == [['high'], None]
-    assert list(echoed.columns) == ['band']
+    assert list(echoed.columns) == ['amount', 'band']
     assert column_values(echoed, 'band') == [['high'], None]
     assert list(nested.columns) == ['amount', 'picked']
     assert nested['picked'].tolist() == [[{'band': 'low'}]]
+
+    dropped = apply_rule(frame, 'table_collect_passthrough', keep=False)
+    assert list(dropped.columns) == ['band']
+    assert column_values(dropped, 'band') == [['high'], None]
 
 
 def test_table_loop_first_preserves_a_null_element():
@@ -146,11 +165,12 @@ def test_table_loop_first_preserves_a_null_element():
     plain = apply_rule(frame, 'table_loop_first')
     echoed = apply_rule(frame, 'table_loop_first_passthrough')
 
+    assert list(plain.columns) == ['items', 'band']
     assert column_values(plain, 'band') == [
         ['high', 'low', None],
         None,
     ]
-    assert list(echoed.columns) == ['amount', 'band']
+    assert list(echoed.columns) == ['items', 'amount', 'band']
     assert echoed['amount'].tolist() == [
         [12, 4, None],
         [None],
@@ -169,10 +189,10 @@ def test_table_loop_collect_and_output_path_keep_one_row_per_input():
     )
     routed = apply_rule(frame, 'table_loop_output')
 
-    assert list(collected.columns) == ['band', 'code']
+    assert list(collected.columns) == ['items', 'band', 'code']
     assert collected['band'].tolist() == [[['high'], []]]
     assert collected['code'].tolist() == [[['A'], []]]
-    assert list(routed.columns) == ['rows']
+    assert list(routed.columns) == ['items', 'rows']
     assert routed['rows'].tolist() == [[{'band': 'high'}, None]]
     assert len(collected) == len(frame)
     assert len(routed) == len(frame)

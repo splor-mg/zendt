@@ -43,11 +43,11 @@ result = apply(
 )
 ```
 
-`rules` is the list of rule names, in the order the command would receive them. `source`, `version`, and `authentication` match `-s`, `-v`, and `-a`.
+`rules` is the list of rule names, in the order the command would receive them. `source`, `version`, and `authentication` match `-s`, `-v`, and `-a`. `keep` is a keyword argument, matches `--keep` / `--no-keep`, and defaults to true.
 
 `input` is a file path, a `DataFrame`, or omitted. A path is read with the same formats as `--input` ([Input and output](input-output.md)). A `DataFrame` is used as it is, with no read from disk. Omitting `input` reads stdin, as the command does when `-i` is absent.
 
-Rules run in the order given. Each rule sees the original input columns, not columns created by an earlier rule. The returned frame contains the columns the rules return. Input columns that come back stay in their original order, ahead of the new ones. A repeated column is overwritten, and when two rules write the same name the later rule's values remain. [Evaluation](evaluation.md) describes batches, extra processes, and that overwrite.
+Rules run in the order given. Each rule sees the original input columns, not columns created by an earlier rule. With `keep=True`, the returned frame keeps every input column, then the columns the rules created. Input columns stay in their original order. Pass `keep=False` to keep only the columns the rules return. A repeated column is overwritten, and when two rules write the same name the later rule's values remain. [Evaluation](evaluation.md) describes batches, extra processes, `keep`, and that overwrite.
 
 ## Run a flow
 
@@ -58,9 +58,10 @@ from zendt import flow
 
 result = flow('financedata')
 result = flow('financedata', input='customers.csv')
+result = flow('financedata', input='customers.csv', keep=False)
 ```
 
-A flow has no source argument. The function loads every source in the config, using each source's own `authentication` and `version`. Pass `input` as a path or a `DataFrame` to replace the flow's `input` for this call. Omit it, and the function uses the path stored on the flow. When that field is also empty, it reads stdin.
+A flow has no source argument. The function loads every source in the config, using each source's own `authentication` and `version`. Pass `input` as a path or a `DataFrame` to replace the flow's `input` for this call. Omit it, and the function uses the path stored on the flow. When that field is also empty, it reads stdin. `keep` works the same way as on `apply`.
 
 The frame's `attrs['output']` holds the flow's configured output path, or `None` when the flow has none. The function does not write that file. To save it:
 
@@ -89,4 +90,5 @@ The resolution of sources, names, and nested decision graphs is the command's re
 | Flow output | `-o`, or the path in the flow, or stdout | Not written. The configured path is `result.attrs['output']` |
 | Errors | Message on stderr and an exit code | `ZendtError` |
 | Preview | `--printhead` | No preview |
+| Keep input columns | `--keep` / `--no-keep` | `keep=True` / `keep=False` |
 | Config editor | `zendt config --create` and `--edit` | Not available |

@@ -80,7 +80,8 @@ def test_evaluate_input_appends_new_columns_and_keeps_the_delimiter():
         {'rules': {'flag': score_graph('scored')}},
     )
 
-    assert list(result.columns) == ['scored']
+    assert list(result.columns) == ['amount', 'scored']
+    assert result['amount'].tolist() == [1, 2]
     assert result['scored'].tolist() == [2, 3]
     assert result.attrs['delimiter'] == ';'
 
@@ -135,7 +136,8 @@ def test_a_later_rule_overwrites_columns_from_an_earlier_rule():
             }
         },
     )
-    assert list(result.columns) == ['P', 'Q', 'M']
+    assert list(result.columns) == ['amount', 'P', 'Q', 'M']
+    assert result['amount'].tolist() == [1]
     assert result['P'].tolist() == [5]
     assert result['Q'].tolist() == [3]
     assert result['M'].tolist() == [4]
@@ -179,7 +181,7 @@ def test_empty_input_stays_empty():
         [entry('flag')],
         {'rules': {'flag': score_graph('scored')}},
     )
-    assert list(result.columns) == []
+    assert list(result.columns) == ['amount']
     assert len(result) == 0
 
 
@@ -468,6 +470,59 @@ def test_parallel_evaluation_accepts_mixed_object_dates(monkeypatch):
         '2026-02-01T00:00:00',
     ]
     evaluate.close_pool()
+
+
+def test_keep_false_drops_input_columns_the_rule_did_not_return():
+    frame = pd.DataFrame({'amount': [1, 2], 'year': [2026, 2026]})
+    result = evaluate.evaluate_input(
+        frame,
+        [entry('flag')],
+        {'rules': {'flag': score_graph('scored')}},
+        keep=False,
+    )
+
+    assert list(result.columns) == ['scored']
+    assert result['scored'].tolist() == [2, 3]
+
+
+def test_keep_true_restores_input_columns_and_keeps_rule_overwrites():
+    frame = pd.DataFrame({'amount': [4, 5], 'year': [2026, 2026]})
+    result = evaluate.evaluate_input(
+        frame,
+        [entry('flag')],
+        {
+            'rules': {
+                'flag': fields_graph({
+                    'amount': 'amount + 1',
+                    'scored': 'amount + 10',
+                })
+            }
+        },
+        keep=True,
+    )
+
+    assert list(result.columns) == ['amount', 'year', 'scored']
+    assert result['amount'].tolist() == [5, 6]
+    assert result['year'].tolist() == [2026, 2026]
+    assert result['scored'].tolist() == [14, 15]
+
+
+def test_keep_true_preserves_datetime_columns_passthrough_off():
+    when = pd.Series(
+        [pd.Timestamp('2024-01-15 10:30:00'), pd.NaT],
+        dtype='datetime64[us]',
+    )
+    frame = pd.DataFrame({'amount': [1, 2], 'when': when})
+    result = evaluate.evaluate_input(
+        frame,
+        [entry('flag')],
+        {'rules': {'flag': score_graph('scored')}},
+        keep=True,
+    )
+
+    assert list(result.columns) == ['amount', 'when', 'scored']
+    assert result['scored'].tolist() == [2, 3]
+    assert result['when'].equals(frame['when'])
 
 
 def test_returned_row_count_must_match(monkeypatch):
