@@ -22,6 +22,7 @@ zendt flow financedata -i customers.csv -o customers-out.csv --printhead
 | `--input` | `-i` | `apply`, `flow` | Input file. Omitted means stdin |
 | `--output` | `-o` | `apply`, `flow` | Output file. Omitted means stdout when it is not a terminal |
 | `--printhead` | `-ph` | `apply`, `flow` | Print the first rows of the result |
+| `--keep` / `--no-keep` | | `apply`, `flow` | Keep input columns even when a rule does not return them. On by default |
 | `--create` | `-c` | `config` | Create `zendt.json` by answering prompts |
 | `--edit` | `-e` | `config` | Edit `zendt.json` by answering prompts |
 
@@ -129,7 +130,7 @@ The words after `apply` are the rule names, one or more. Each name is either a f
 
 Rules are applied sequentially in the order they are written in the command. Each rule sees the original input columns, not columns created by an earlier rule.
 
-The output table starts as the input table. Columns the rule returns that are new are appended, in that same order. A column the rule returns that is already on the table is overwritten in place. When a later rule writes a name an earlier rule already wrote, the later values replace the earlier ones. [Evaluation](evaluation.md) describes which columns move and which stay where they are.
+The output table starts as the input table. Columns the rule returns that are new are appended, in that same order. A column the rule returns that is already on the table is overwritten in place. When a later rule writes a name an earlier rule already wrote, the later values replace the earlier ones. `--keep` is on by default, so input columns stay even when a rule has passthrough off and does not return them. `--no-keep` leaves only the columns the rules returned. [Evaluation](evaluation.md) describes which columns move and which stay where they are.
 
 See more about `--input` and `--output` in the [Input and output](input-output.md) section.
 
@@ -146,5 +147,5 @@ The command runs the flow with the provided id found in the config. The argument
 
 A flow has no source flag. The command loads every source in the config, using each source's own `authentication` and `version`. `-v` and `-a` are not accepted here. One flow may name rules from different sources. A short rule name must be unique across those sources; otherwise use `source_id/name` in the flow's `rules` list. See [Rules](rules.md).
 
-`--input` replaces the flow's `input` for this run. `--output` replaces the flow's `output`. When the flag and the flow field are both omitted, input is stdin and output follows the stdout rules in [Input and output](input-output.md).
+`--input` replaces the flow's `input` for this run. `--output` replaces the flow's `output`. When the flag and the flow field are both omitted, input is stdin and output follows the stdout rules in [Input and output](input-output.md). `--keep` and `--no-keep` work the same way as on `apply`.
 

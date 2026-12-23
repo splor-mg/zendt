@@ -81,15 +81,17 @@ The called graph is loaded from the same source as the caller. Calls are followe
 
 A decision table or an expression node can set `passThrough`, `hitPolicy` (decision tables and switches), `executionMode`, `inputField` and `outputPath` [(see more in the official documentation)](https://docs.gorules.io/learn/authoring/decision-graphs). When zendt calls Zen Engine for rule evaluation, the engine reads each of those configurations and applies the rules accordingly, returning the `result` object. Each parameter set can generate the `result` in different data formats, and zendt transforms them into columns. See [Evaluation](evaluation.md) for how several rules share one table.
 
-Depending on the shape of `result`, zendt maps the output into columns: a single object creates one column per field, while a list of objects (which may include `null` entries) or a nested list from a `collect` loop creates one column per field with the grouped values stored inside each cell. Returning `null` or `[]` adds no columns for that row, whereas returning a bare scalar or a list of non-objects halts execution. Any input columns returned by the engine keep their original order, appearing ahead of the newly created rule columns.
+Depending on the shape of `result`, zendt maps the output into columns: a single object creates one column per field, while a list of objects (which may include `null` entries) or a nested list from a `collect` loop creates one column per field with the grouped values stored inside each cell. Returning `null` or `[]` adds no columns for that row, whereas returning a bare scalar or a list of non-objects halts execution. Input columns keep their original order, appearing ahead of the newly created rule columns.
 
-The examples below use one small table, the rule that runs on it, and the table zendt writes. Each rule is a decision table unless the example says otherwise. `high` and `low` are the strings the output column is set to.
+`keep` is a zendt parameter, separate from the graph's `passThrough`. It defaults to true, so the tables below keep the input columns even when the node does not copy them. Pass `keep=false` or `--no-keep` to write only the fields the engine returned. See [Evaluation](evaluation.md).
+
+The examples below use one small table, the rule that runs on it, and the table zendt writes with `keep` on. Each rule is a decision table unless the example says otherwise. `high` and `low` are the strings the output column is set to.
 
 ### Passthrough
 
 `passThrough` decides whether the engine copies the input next to the fields the node creates. On a decision table and on an expression node the flag is the node's own. On a switch, each branch has its own flag. When the field is absent from the graph, the engine does not copy the input.
 
-With passthrough off, the result has only the fields the matched row writes.
+Passthrough off is useful inside a graph: intermediate fields from earlier nodes stay out of that node's result. zendt's `keep` then puts the original table columns back on the written table. With passthrough off and `keep` on, the result has the input columns plus the fields the matched row writes.
 
 <div class="trio" markdown>
 
@@ -121,16 +123,16 @@ With passthrough off, the result has only the fields the matched row writes.
 
 **Output**
 
-| band |
-| --- |
-| high |
-| low |
+| year | amount | band |
+| --- | --- | --- |
+| 2026 | 12 | high |
+| 2026 | 4 | low |
 
 </div>
 
 </div>
 
-With passthrough on, `year` and `amount` come back in their original order, and `band` is appended.
+With `--no-keep`, that same passthrough-off run writes only `band`. With passthrough on, `year` and `amount` come back from the engine in their original order, and `band` is appended.
 
 <div class="trio" markdown>
 
@@ -171,7 +173,7 @@ With passthrough on, `year` and `amount` come back in their original order, and 
 
 </div>
 
-A row that matches nothing still keeps the input columns when passthrough is on. The new column is empty on that row. `amount` null matches neither `>= 10` nor `< 10`, so `band` is null and `amount` stays.
+A row that matches nothing still keeps the input columns when `keep` is on. The new column is empty on that row. `amount` null matches neither `>= 10` nor `< 10`, so `band` is null and `amount` stays.
 
 ### Hit policy
 
@@ -209,16 +211,16 @@ A row that matches nothing still keeps the input columns when passthrough is on.
 
 **Output**
 
-| band |
-| --- |
-| high |
-| low |
+| year | amount | band |
+| --- | --- | --- |
+| 2026 | 12 | high |
+| 2026 | 4 | low |
 
 </div>
 
 </div>
 
-`collect` keeps every matching row. The same `12` produces both values, in rule order. `collect` without an output path does not copy the input, even when `passThrough` is on. The output below is only `band`.
+`collect` keeps every matching row. The same `12` produces both values, in rule order. `collect` without an output path does not copy the input, even when `passThrough` is on. With `keep` on, `year` and `amount` still stay.
 
 <div class="trio" markdown>
 
@@ -250,10 +252,10 @@ A row that matches nothing still keeps the input columns when passthrough is on.
 
 **Output**
 
-| band |
-| --- |
-| [high, low] |
-| [low] |
+| year | amount | band |
+| --- | --- | --- |
+| 2026 | 12 | [high, low] |
+| 2026 | 4 | [low] |
 
 </div>
 
@@ -261,7 +263,7 @@ A row that matches nothing still keeps the input columns when passthrough is on.
 
 A switch uses `hitPolicy` the same way, and the branch that runs is an expression node with its own passthrough. In this graph the `>= 10` branch writes `from_high = 1` and passes the input through, the `>= 0` branch writes `from_low = 2` and passes the input through, and the default branch writes `from_other = 3` without the input.
 
-`first` runs only the first true branch. `12` takes the high branch, `4` takes the low branch, and null takes the default. A branch that did not run leaves its column empty. `amount` is empty on the null row because the default branch does not pass the input through.
+`first` runs only the first true branch. `12` takes the high branch, `4` takes the low branch, and null takes the default. A branch that did not run leaves its column empty. With `keep` on, `amount` stays on the null row even though the default branch does not pass the input through.
 
 <div class="trio" markdown>
 
@@ -387,16 +389,16 @@ The result of a loop is one row of the output table, not one row per element. ze
 
 **Output**
 
-| band |
-| --- |
-| [high, low] |
-| [low] |
+| items | band |
+| --- | --- |
+| [{"amount": 12}, {"amount": 4}] | [high, low] |
+| [{"amount": 3}] | [low] |
 
 </div>
 
 </div>
 
-Passthrough in a loop copies fields from the element, not from the parent row. `amount` in the output is a list of the amounts inside `items`.
+Passthrough in a loop copies fields from the element, not from the parent row. `amount` in the output is a list of the amounts inside `items`. With `keep` on, the parent column `items` stays as well.
 
 <div class="trio" markdown>
 
@@ -428,10 +430,10 @@ Passthrough in a loop copies fields from the element, not from the parent row. `
 
 **Output**
 
-| amount | band |
-| --- | --- |
-| [12, 4] | [high, low] |
-| [3] | [low] |
+| items | amount | band |
+| --- | --- | --- |
+| [{"amount": 12}, {"amount": 4}] | [12, 4] | [high, low] |
+| [{"amount": 3}] | [3] | [low] |
 
 </div>
 
@@ -471,10 +473,10 @@ An element that matches nothing is null in that position: `[{"amount": 12}, {"am
 
 **Output**
 
-| band | code |
-| --- | --- |
-| [["high"], ["low"]] | [["A"], ["B"]] |
-| [["low"]] | [["B"]] |
+| items | band | code |
+| --- | --- | --- |
+| [{"amount": 12}, {"amount": 4}] | [["high"], ["low"]] | [["A"], ["B"]] |
+| [{"amount": 3}] | [["low"]] | [["B"]] |
 
 </div>
 
@@ -490,7 +492,7 @@ Rule 'band' returned a non-object result on input row 1.
 
 `outputPath` makes the engine wrap the node output under that name. `result` is then an object, so zendt does not open the fields inside the wrapper. The path name is one column, and the cell holds the object or the list. A rule that would have created `band` and `code` creates `picked` instead.
 
-Without an output path, the two fields are two columns. Passthrough puts `year` and `amount` first.
+Without an output path, the two fields are two columns. Input columns stay first.
 
 <div class="trio" markdown>
 
@@ -612,10 +614,10 @@ When nothing matches, the engine omits the path. The cell is null if another row
 
 **Output**
 
-| band |
-| --- |
-| [high, low] |
-| [low] |
+| keep | items | band |
+| --- | --- | --- |
+| [{"amount": 1}] | [{"amount": 12}, {"amount": 4}] | [high, low] |
+| [{"amount": 12}] | [{"amount": 3}] | [low] |
 
 </div>
 
@@ -653,10 +655,10 @@ When nothing matches, the engine omits the path. The cell is null if another row
 
 **Output**
 
-| band |
-| --- |
-| [low] |
-| [high] |
+| keep | items | band |
+| --- | --- | --- |
+| [{"amount": 1}] | [{"amount": 12}, {"amount": 4}] | [low] |
+| [{"amount": 12}] | [{"amount": 3}] | [high] |
 
 </div>
 

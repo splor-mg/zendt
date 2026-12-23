@@ -9,7 +9,7 @@ pip install zendt
 zendt apply student_discount -s ./rules -i customers.csv -o customers-out.csv
 ```
 
-The command keeps every input column, appends columns each rule creates, and overwrites a column when a rule returns that name. Each rule sees the original rows, not columns produced by an earlier rule in the same command. When two rules write the same name, the later values remain.
+The command keeps every input column, appends columns each rule creates, and overwrites a column when a rule returns that name. That default is `keep`: input columns stay even when a rule has passthrough off and does not return them. Pass `--no-keep` to leave only the columns the rules returned. Each rule sees the original rows, not columns produced by an earlier rule in the same command. When two rules write the same name, the later values remain.
 
 Python 3.12 or newer is required.
 
@@ -45,6 +45,7 @@ zendt config --edit
 | `--input` | `-i` | Input file. Omitted means stdin. |
 | `--output` | `-o` | Output file. Omitted writes CSV to stdout only when stdout is a pipe or a redirect. |
 | `--printhead` | `-ph` | Print the first five result rows. On `apply` and `flow` this is not help; use `--help`. |
+| `--keep` / `--no-keep` | | Keep input columns even when a rule does not return them. On by default. `--no-keep` leaves only the columns the rules returned. |
 | `--create` | `-c` | Create `zendt.json`. |
 | `--edit` | `-e` | Edit `zendt.json`. |
 
@@ -140,7 +141,7 @@ zendt does not validate columns. Enforce the shape in the pipeline (before runni
 
 ## How rules are applied
 
-Named rules run in order, each on the original table. New fields are appended. A field the rule returns that is already on the table is overwritten in place, including a name an earlier rule in the same command already wrote. The last rule to write that name is the one that remains. A row the engine rejects stops the command and names the rule and the 1-based row number.
+Named rules run in order, each on the original table. New fields are appended. A field the rule returns that is already on the table is overwritten in place, including a name an earlier rule in the same command already wrote. The last rule to write that name is the one that remains. Input columns stay on the result by default, including when passthrough is off. `--no-keep` drops input columns the rules did not return. A row the engine rejects stops the command and names the rule and the 1-based row number.
 
 Decision nodes load the called graph from the same source. The key is the file's path relative to the source, without `.json`. Only those graphs are downloaded and compiled.
 
