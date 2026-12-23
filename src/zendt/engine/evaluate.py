@@ -313,10 +313,33 @@ def evaluate_parallel(
     return pd.concat(frames, ignore_index=True)
 
 
-def evaluate_input(input_data, entries, loaded_rules):
+def restore_missing_input_columns(result, original):
+    """Put back input columns the rules did not return.
+
+    Values come from the table as it arrived, so a datetime column that
+    never went through the engine keeps its dtype. A column a rule did
+    return stays as the rule wrote it.
+    """
+    original_rows = original.reset_index(drop=True)
+    for column in original_rows.columns:
+        if column in result.columns:
+            continue
+        series = original_rows[column].reset_index(drop=True)
+        series.index = result.index
+        result[column] = series
+    return result
+
+
+def evaluate_input(input_data, entries, loaded_rules, keep=True):
     """Run each rule on the original rows.
 
     Append columns the rule created. Overwrite a column it repeats.
+
+    ``keep`` defaults to true: every input column stays in the result,
+    even when a node left ``passThrough`` off and the engine did not
+    return that column. Intermediate fields the graph created and then
+    dropped stay dropped. ``keep=False`` keeps only the columns the
+    rules returned.
 
     The CLI chooses the worker count. One worker stays in this process, because
     spawning a pool for it costs more than it saves. Each rule sees the input
@@ -364,6 +387,10 @@ def evaluate_input(input_data, entries, loaded_rules):
             final_table, produced.reset_index(drop=True)
         )
 
+    final_table = post_process_input(final_table, datetime_columns)
+    if keep:
+        final_table = restore_missing_input_columns(final_table, input_data)
+
     original = [
         column
         for column in engine_input.columns
@@ -375,6 +402,5 @@ def evaluate_input(input_data, entries, loaded_rules):
         if column not in engine_input.columns
     ]
     final_table = final_table.loc[:, original + created]
-    final_table = post_process_input(final_table, datetime_columns)
     final_table.attrs['delimiter'] = input_data.attrs.get('delimiter', ',')
     return final_table

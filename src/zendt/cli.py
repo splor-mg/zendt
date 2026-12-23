@@ -68,6 +68,15 @@ PrintHeadOption = typer.Option(
     help='Print a preview of the result on screen.',
 )
 
+KeepOption = typer.Option(
+    True,
+    '--keep/--no-keep',
+    help=(
+        'Keep input columns even when a rule does not return them. '
+        'On by default. --no-keep leaves only the columns the rules return.'
+    ),
+)
+
 CreateConfigOption = typer.Option(
     False,
     '--create',
@@ -133,10 +142,13 @@ def apply_command(
     input: str = InputOption,
     output: str = OutputOption,
     printhead: bool = PrintHeadOption,
+    keep: bool = KeepOption,
 ) -> None:
     """Apply the JDM rules passed as arguments."""
     try:
-        result = apply(rules, source, authentication, version, input)
+        result = apply(
+            rules, source, authentication, version, input, keep=keep
+        )
         write_output(result, output)
         if printhead:
             echo_head(result)
@@ -151,10 +163,11 @@ def flow_command(
     input: str = InputOption,
     output: str = OutputOption,
     printhead: bool = PrintHeadOption,
+    keep: bool = KeepOption,
 ) -> None:
     """Apply a pre-configured flow."""
     try:
-        result = flow(flow_id, input)
+        result = flow(flow_id, input, keep=keep)
     except ZendtError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=exc.exit_code) from exc

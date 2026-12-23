@@ -42,22 +42,32 @@ def apply(
     authentication: str | None = None,
     version: str | None = None,
     input: str | pd.DataFrame | None = None,
+    *,
+    keep: bool = True,
 ) -> pd.DataFrame:
-    """Apply the named JDM rules and return the table."""
+    """Apply the named JDM rules and return the table.
+
+    ``keep`` defaults to true and leaves every input column on the
+    result, even when a rule does not return those columns.
+    """
     load_env()
     input_data = load_table(input)
     catalog = build_catalog(resolve_sources(source, version, authentication))
     entries = resolve_entries(catalog, rules)
     loaded_rules = load_queued_rules(catalog, entries)
-    return evaluate_input(input_data, entries, loaded_rules)
+    return evaluate_input(input_data, entries, loaded_rules, keep=keep)
 
 
 def flow(
     flow_id: str,
     input: str | pd.DataFrame | None = None,
+    *,
+    keep: bool = True,
 ) -> pd.DataFrame:
     """Apply a configured flow and return the table.
 
+    ``keep`` defaults to true and leaves every input column on the
+    result, even when a rule does not return those columns.
     The flow's output path is stored on ``result.attrs['output']``.
     The CLI writes that file when ``--output`` is omitted.
     """
@@ -71,6 +81,6 @@ def flow(
     entries = resolve_entries(catalog, chosen.rules)
     loaded_rules = load_queued_rules(catalog, entries)
     data = input if input is not None else chosen.input
-    result = evaluate_input(load_table(data), entries, loaded_rules)
+    result = evaluate_input(load_table(data), entries, loaded_rules, keep=keep)
     result.attrs['output'] = chosen.output
     return result

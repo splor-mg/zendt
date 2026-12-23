@@ -55,6 +55,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 'src/zendt/cli.py' = ['PLR0913', 'PLR0917']
+'src/zendt/main.py' = ['PLR0913']
 'src/zendt/engine/evaluate.py' = ['PLW0603']
 'src/zendt/models.py' = ['PLC0415']
 'src/zendt/rules/sources.py' = ['PLR0911']
